@@ -117,7 +117,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${inter.variable} font-sans`}>
+      <body className={`${inter.variable} font-sans`} suppressHydrationWarning>
         <Suspense fallback={null}>
           <NextTopLoader color="#10b981" showSpinner={false} />
         </Suspense>

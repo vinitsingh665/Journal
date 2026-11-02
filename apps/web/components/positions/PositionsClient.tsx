@@ -48,6 +48,11 @@ function getChartParams(entryTime: string): { range: string; interval: string } 
 export default function PositionsClient({ initialPositions, capital = 1000000, isShared }: { initialPositions: TradeData[], capital?: number, isShared?: boolean }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("All");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const [liveQuotes, setLiveQuotes] = useState<Map<string, StockQuote>>(new Map());
   const [chartDataMap, setChartDataMap] = useState<Map<string, number[]>>(new Map());
@@ -114,17 +119,20 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
   // Derived KPIs
   let totalInvestment = 0;
   let totalLivePnl = 0;
+  let totalDailyPnl = 0;
+  let totalPreviousDayValue = 0;
   let bestPerformer = { symbol: "-", pnl: -Infinity, pct: 0 };
   let worstPerformer = { symbol: "-", pnl: Infinity, pct: 0 };
 
   const enrichedPositions = initialPositions.map(pos => {
-    const quote = liveQuotes.get(pos.symbol);
+    const quote = liveQuotes.get(pos.symbol) || liveQuotes.get(`${pos.symbol.toUpperCase()}:${(pos.exchange || "NSE").toUpperCase()}`);
     const currentPrice = quote?.regularMarketPrice;
     const openQty = pos.totalBuyQty - pos.totalSellQty;
     const investment = pos.avgEntryPrice * openQty;
     
     let pnl = 0;
     let pnlPct = 0;
+    let dailyPnl = 0;
 
     if (currentPrice) {
       if (pos.direction === "LONG") {
@@ -135,8 +143,41 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
       pnlPct = investment > 0 ? (pnl / investment) * 100 : 0;
     }
 
+    if (quote && currentPrice) {
+      const todayPriceChange = quote.regularMarketChange || 0;
+      let dayPnl = todayPriceChange * openQty;
+      if (pos.direction === "SHORT") {
+        dayPnl = -dayPnl;
+      }
+
+      // If the trade was opened today, its daily P&L is its total unrealized P&L from entry
+      if (pos.entryTime) {
+        const isOpenedToday = new Date(pos.entryTime).toDateString() === new Date().toDateString();
+        if (isOpenedToday) {
+          dayPnl = pnl;
+        }
+      }
+      dailyPnl = dayPnl;
+    }
+
     totalInvestment += investment;
     totalLivePnl += pnl;
+    totalDailyPnl += dailyPnl;
+
+    // Previous day holding value for daily % calculation
+    if (quote && currentPrice) {
+      const isOpenedToday = pos.entryTime && (
+        new Date(pos.entryTime).toDateString() === new Date().toDateString()
+      );
+      if (isOpenedToday) {
+        totalPreviousDayValue += investment;
+      } else {
+        const prevClose = quote.regularMarketPreviousClose || (currentPrice - (quote.regularMarketChange || 0));
+        totalPreviousDayValue += Math.max(0, prevClose * openQty);
+      }
+    } else {
+      totalPreviousDayValue += investment;
+    }
 
     if (pnl > bestPerformer.pnl) {
       bestPerformer = { symbol: pos.symbol, pnl, pct: pnlPct };
@@ -145,7 +186,7 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
       worstPerformer = { symbol: pos.symbol, pnl, pct: pnlPct };
     }
 
-    return { ...pos, openQty, currentPrice, pnl, pnlPct, investment };
+    return { ...pos, openQty, currentPrice, pnl, pnlPct, dailyPnl, investment };
   });
 
   if (enrichedPositions.length === 1) {
@@ -158,6 +199,9 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
 
   const avgUnrealizedPnl = openPositionsCount > 0 ? totalLivePnl / openPositionsCount : 0;
   const capitalUtilizedPct = capital > 0 ? (totalInvestment / capital) * 100 : 0;
+  const totalDailyPnlPercent = totalPreviousDayValue > 0
+    ? (totalDailyPnl / totalPreviousDayValue) * 100
+    : (totalInvestment > 0 ? (totalDailyPnl / totalInvestment) * 100 : 0);
   
   // Calculate total risk (for positions with a stop loss)
   const totalRisk = enrichedPositions.reduce((acc, pos) => {
@@ -180,6 +224,10 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
 
   const numLongs = initialPositions.filter(p => p.direction === "LONG").length;
   const numShorts = initialPositions.filter(p => p.direction === "SHORT").length;
+
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <>
@@ -437,8 +485,11 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
           </div>
           <div>
             <div className="text-secondary" style={{ fontSize: "var(--text-xs)", fontWeight: 600, letterSpacing: "0.05em", marginBottom: 2 }}>DAILY P&L</div>
-            <div className="text-positive" style={{ fontSize: "1.25rem", fontWeight: 800, fontFamily: "var(--font-mono)" }}>
-              {formatINR(totalLivePnl, { showSign: true })} <span style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>({formatPercent(capital > 0 ? (totalLivePnl / capital) * 100 : 0)})</span>
+            <div className={cn(totalDailyPnl >= 0 ? "text-positive" : "text-negative")} style={{ fontSize: "1.25rem", fontWeight: 800, fontFamily: "var(--font-mono)" }}>
+              {formatINR(totalDailyPnl, { showSign: true })}{" "}
+              <span style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
+                ({formatPercent(totalDailyPnlPercent)})
+              </span>
             </div>
           </div>
           <div style={{ width: 200 }}>
@@ -578,6 +629,12 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
               <span className="pos-msummary-sublabel">TOTAL UNREALIZED</span>
               <span className={cn("pos-msummary-val", totalLivePnl >= 0 ? "text-positive" : "text-negative")}>
                 {formatINR(totalLivePnl, { showSign: true })}
+              </span>
+            </div>
+            <div className="pos-msummary-item" style={{ alignItems: "center" }}>
+              <span className="pos-msummary-sublabel">DAILY P&L</span>
+              <span className={cn("pos-msummary-val", totalDailyPnl >= 0 ? "text-positive" : "text-negative")}>
+                {formatINR(totalDailyPnl, { showSign: true })}
               </span>
             </div>
             <div className="pos-msummary-item" style={{ alignItems: "flex-end" }}>
