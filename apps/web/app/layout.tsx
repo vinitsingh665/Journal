@@ -97,6 +97,103 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               try {
+                // Intercept and silence hydration mismatch warnings/errors caused by browser extensions
+                var origError = console.error;
+                console.error = function() {
+                  var args = Array.prototype.slice.call(arguments);
+                  var str = "";
+                  for (var i = 0; i < args.length; i++) {
+                    try {
+                      if (typeof args[i] === "string") {
+                        str += args[i] + " ";
+                      } else if (args[i] && typeof args[i] === "object") {
+                        str += (args[i].message || args[i].stack || JSON.stringify(args[i])) + " ";
+                      } else {
+                        str += String(args[i]) + " ";
+                      }
+                    } catch (e) {
+                      str += String(args[i]) + " ";
+                    }
+                  }
+                  if (
+                    str.indexOf("bis_skin_checked") !== -1 ||
+                    str.indexOf("__processed_") !== -1 ||
+                    str.indexOf("fdprocessedid") !== -1 ||
+                    str.indexOf("cz-shortcut-listen") !== -1
+                  ) {
+                    return;
+                  }
+                  return origError.apply(console, args);
+                };
+
+                // Remove attributes injected by browser extensions before React hydrators inspect them
+                function isExtAttr(name) {
+                  if (!name || typeof name !== "string") return false;
+                  return (
+                    name.indexOf("bis_") === 0 ||
+                    name.indexOf("__processed_") === 0 ||
+                    name === "fdprocessedid" ||
+                    name === "cz-shortcut-listen" ||
+                    name.indexOf("data-gr-") === 0 ||
+                    name.indexOf("data-new-gr-") === 0
+                  );
+                }
+
+                function cleanNode(node) {
+                  if (!node || !node.attributes) return;
+                  for (var i = node.attributes.length - 1; i >= 0; i--) {
+                    var a = node.attributes[i];
+                    if (a && isExtAttr(a.name)) {
+                      node.removeAttribute(a.name);
+                    }
+                  }
+                }
+
+                if (typeof MutationObserver !== "undefined") {
+                  var obs = new MutationObserver(function(mutations) {
+                    for (var i = 0; i < mutations.length; i++) {
+                      var m = mutations[i];
+                      if (m.type === "attributes") {
+                        var n = m.attributeName;
+                        if (n && isExtAttr(n) && m.target && m.target.hasAttribute && m.target.hasAttribute(n)) {
+                          m.target.removeAttribute(n);
+                        }
+                      } else if (m.type === "childList") {
+                        for (var j = 0; j < m.addedNodes.length; j++) {
+                          var node = m.addedNodes[j];
+                          if (node.nodeType === 1) {
+                            cleanNode(node);
+                            if (node.querySelectorAll) {
+                              var desc = node.querySelectorAll("*");
+                              for (var k = 0; k < desc.length; k++) {
+                                cleanNode(desc[k]);
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  });
+
+                  obs.observe(document.documentElement, {
+                    attributes: true,
+                    subtree: true,
+                    childList: true
+                  });
+                }
+
+                if (typeof window !== "undefined") {
+                  window.addEventListener("DOMContentLoaded", function() {
+                    cleanNode(document.body);
+                    if (document.body && document.body.querySelectorAll) {
+                      var desc = document.body.querySelectorAll("*");
+                      for (var k = 0; k < desc.length; k++) {
+                        cleanNode(desc[k]);
+                      }
+                    }
+                  });
+                }
+
                 var theme = localStorage.getItem('theme-preference') || 'system';
                 var effectiveTheme = theme;
                 if (theme === 'system') {

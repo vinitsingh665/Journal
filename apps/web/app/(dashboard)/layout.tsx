@@ -14,7 +14,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="app-layout">
+    <div className="app-layout" suppressHydrationWarning>
       <DashboardShell userId={userId}>
         {children}
       </DashboardShell>

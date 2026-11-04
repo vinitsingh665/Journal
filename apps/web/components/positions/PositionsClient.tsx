@@ -226,7 +226,17 @@ export default function PositionsClient({ initialPositions, capital = 1000000, i
   const numShorts = initialPositions.filter(p => p.direction === "SHORT").length;
 
   if (!mounted) {
-    return null;
+    return (
+      <div className="flex-1 w-full flex flex-col gap-6 animate-pulse">
+        <div className="h-10 bg-surface rounded-lg w-1/4 mb-4 border border-border-secondary/30"></div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map(i => (
+            <div key={i} className="h-32 bg-surface rounded-2xl border border-border-secondary/30"></div>
+          ))}
+        </div>
+        <div className="h-[400px] bg-surface rounded-2xl mt-4 w-full border border-border-secondary/30"></div>
+      </div>
+    );
   }
 
   return (

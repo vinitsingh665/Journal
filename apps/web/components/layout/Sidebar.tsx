@@ -180,9 +180,9 @@ export default function Sidebar({ userName = "Trader", tradingStyle = "Swing Tra
         />
       )}
 
-      <aside className={cn("sidebar", mobileSidebarOpen && "open")} id="sidebar">
+      <aside className={cn("sidebar", mobileSidebarOpen && "open")} id="sidebar" suppressHydrationWarning>
         {/* Brand Header */}
-        <div className="sidebar-brand-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}>
+        <div className="sidebar-brand-wrapper" suppressHydrationWarning style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}>
           <Link
             href="/"
             onClick={() => setMobileSidebarOpen(false)}
@@ -197,7 +197,7 @@ export default function Sidebar({ userName = "Trader", tradingStyle = "Swing Tra
               style={{ objectFit: 'contain' }}
               priority
             />
-            <div className="sidebar-brand-text" style={{ display: 'flex', flexDirection: 'column' }}>
+            <div className="sidebar-brand-text" suppressHydrationWarning style={{ display: 'flex', flexDirection: 'column' }}>
               <span className="sidebar-brand-name" style={{ fontSize: '18px', fontWeight: 'bold', color: 'white', letterSpacing: '1px' }}>TraderLabs</span>
               <span className="sidebar-brand-tagline" style={{ fontSize: '10px', color: '#94a3b8', letterSpacing: '0.5px' }}>Plan . Execute . Improve</span>
             </div>
