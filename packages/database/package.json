@@ -12,12 +12,14 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
-    "@prisma/client": "~6.19.0"
+    "@prisma/client": "~6.19.0",
+    "@tidbcloud/prisma-adapter": "^6.17.0",
+    "@tidbcloud/serverless": "^0.3.0"
   },
   "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
     "prisma": "~6.19.0",
     "tsx": "^4.19.0",
-    "@repo/typescript-config": "workspace:*",
     "typescript": "^5.7.0"
   }
 }

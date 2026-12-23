@@ -1,19 +1,44 @@
+import { PrismaTiDBCloud } from "@tidbcloud/prisma-adapter";
 import { PrismaClient } from "@prisma/client";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
+  process?: { env?: Record<string, string | undefined> };
 };
 
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
+function getEnv(key: string): string | undefined {
+  return globalForPrisma.process?.env?.[key];
+}
+
+function createPrismaClient(): PrismaClient {
+  const databaseUrl = getEnv("DATABASE_URL");
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL environment variable is not set");
+  }
+  const adapter = new PrismaTiDBCloud({ url: databaseUrl });
+  return new PrismaClient({
+    adapter,
     log:
-      process.env.NODE_ENV === "development"
+      getEnv("NODE_ENV") === "development"
         ? ["query", "error", "warn"]
         : ["error"],
   });
+}
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+function getPrismaClient(): PrismaClient {
+  if (!globalForPrisma.prisma) {
+    globalForPrisma.prisma = createPrismaClient();
+  }
+  return globalForPrisma.prisma;
+}
+
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getPrismaClient();
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 
 /**
  * Resilient database operation wrapper with retry.

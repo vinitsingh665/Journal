@@ -107,25 +107,51 @@ export async function fetchStockQuote(
     };
 
     if (targetCurrency && quote.currency && quote.currency !== targetCurrency) {
+      let rate: number | undefined;
       try {
         const rateSymbol = `${quote.currency}${targetCurrency}=X`;
         const rateUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${rateSymbol}?interval=1d&range=1d`;
-        const rateRes = await fetch(rateUrl, { next: { revalidate: 3600 } });
+        const rateRes = await fetch(rateUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          },
+          next: { revalidate: 3600 },
+        });
         if (rateRes.ok) {
           const rateData = await rateRes.json();
-          const rate = rateData?.chart?.result?.[0]?.meta?.regularMarketPrice;
-          if (rate) {
-            quote.regularMarketPrice *= rate;
-            quote.regularMarketChange *= rate;
-            quote.regularMarketPreviousClose *= rate;
-            quote.regularMarketOpen *= rate;
-            quote.regularMarketDayHigh *= rate;
-            quote.regularMarketDayLow *= rate;
-            quote.currency = targetCurrency;
-          }
+          rate = rateData?.chart?.result?.[0]?.meta?.regularMarketPrice;
         }
       } catch (e) {
         console.error("Failed to fetch exchange rate for quote:", e);
+      }
+
+      if (!rate) {
+        try {
+          const fxRes = await fetch(
+            `https://open.er-api.com/v6/latest/${encodeURIComponent(quote.currency)}`,
+            { next: { revalidate: 3600 } }
+          );
+          if (fxRes.ok) {
+            const fxData = await fxRes.json();
+            const fallbackRate = fxData?.rates?.[targetCurrency];
+            if (typeof fallbackRate === "number" && fallbackRate > 0) {
+              rate = fallbackRate;
+            }
+          }
+        } catch (e) {
+          console.error("Fallback exchange rate fetch error for quote:", e);
+        }
+      }
+
+      if (rate) {
+        quote.regularMarketPrice *= rate;
+        quote.regularMarketChange *= rate;
+        quote.regularMarketPreviousClose *= rate;
+        quote.regularMarketOpen *= rate;
+        quote.regularMarketDayHigh *= rate;
+        quote.regularMarketDayLow *= rate;
+        quote.currency = targetCurrency;
       }
     }
 

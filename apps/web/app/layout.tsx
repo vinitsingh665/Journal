@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { PresenceTracker } from "@/components/PresenceTracker";
 import StickyNotesLayer from "@/components/notes/StickyNotesLayer";
-import NextTopLoader from "nextjs-toploader";
+import { TopLoader } from "@/components/TopLoader";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: '--font-sans' });
@@ -216,7 +216,7 @@ export default function RootLayout({
       </head>
       <body className={`${inter.variable} font-sans`} suppressHydrationWarning>
         <Suspense fallback={null}>
-          <NextTopLoader color="#10b981" showSpinner={false} />
+          <TopLoader color="#10b981" showSpinner={false} />
         </Suspense>
         <ThemeProvider>
           <PresenceTracker />

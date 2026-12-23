@@ -65,16 +65,41 @@ export async function GET(request: NextRequest) {
 
     let rate = 1;
     if (meta?.currency && meta.currency !== baseCurrency) {
+      const rateSymbol = `${meta.currency}${baseCurrency}=X`;
+      const rateUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${rateSymbol}?interval=1d&range=1d`;
       try {
-        const rateSymbol = `${meta.currency}${baseCurrency}=X`;
-        const rateUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${rateSymbol}?interval=1d&range=1d`;
-        const rateRes = await fetch(rateUrl, { next: { revalidate: 3600 } });
+        const rateRes = await fetch(rateUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          },
+          next: { revalidate: 3600 },
+        });
         if (rateRes.ok) {
           const rateData = await rateRes.json();
           rate = rateData?.chart?.result?.[0]?.meta?.regularMarketPrice || 1;
         }
       } catch (e) {
         console.error("Chart exchange rate fetch error", e);
+      }
+
+      // Fallback if Yahoo FX rate failed or returned 1
+      if (rate === 1) {
+        try {
+          const fxRes = await fetch(
+            `https://open.er-api.com/v6/latest/${encodeURIComponent(meta.currency)}`,
+            { next: { revalidate: 3600 } }
+          );
+          if (fxRes.ok) {
+            const fxData = await fxRes.json();
+            const fallbackRate = fxData?.rates?.[baseCurrency];
+            if (typeof fallbackRate === "number" && fallbackRate > 0) {
+              rate = fallbackRate;
+            }
+          }
+        } catch (e) {
+          console.error("Fallback exchange rate fetch error", e);
+        }
       }
     }
 
